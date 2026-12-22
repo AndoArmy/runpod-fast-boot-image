@@ -98,14 +98,6 @@ jobs:
           } >> "${GITHUB_OUTPUT}"
           echo "Target image: ${IMAGE_REPO}:${PRIMARY_TAG} (push=${SHOULD_PUSH})"
 
-      - name: Log in to GitHub Container Registry (GHCR)
-        if: steps.meta.outputs.should_push == 'true'
-        uses: docker/login-action@v3
-        with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
-
       - name: Build RunPod fast-boot image
         env:
           DOCKER_BUILDKIT: "1"
@@ -156,12 +148,45 @@ jobs:
           }))
           PY
 
+      - name: Log in to GitHub Container Registry (GHCR)
+        if: steps.meta.outputs.should_push == 'true'
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ steps.meta.outputs.owner_lower }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
       - name: Push image tags to GHCR
         if: steps.meta.outputs.should_push == 'true'
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          docker push "${{ steps.meta.outputs.image_repo }}:${{ steps.meta.outputs.primary_tag }}"
-          docker push "${{ steps.meta.outputs.image_repo }}:${{ steps.meta.outputs.sha_tag }}"
-          docker push "${{ steps.meta.outputs.image_repo }}:${{ steps.meta.outputs.cuda_tag }}"
+          push_with_retry() {
+            local ref="$1"
+            for attempt in 1 2 3; do
+              if docker push "$ref"; then
+                return 0
+              fi
+              echo "docker push ${ref} failed on attempt ${attempt}; waiting 5s..." >&2
+              sleep 5
+            done
+            return 1
+          }
+          if ! push_with_retry "${{ steps.meta.outputs.image_repo }}:${{ steps.meta.outputs.primary_tag }}"; then
+            echo "=== GHCR diagnostic: probing registry error body ===" >&2
+            OWNER="${{ steps.meta.outputs.owner_lower }}"
+            TOK="$(curl -sS -u "${OWNER}:${GHCR_TOKEN}" "https://ghcr.io/token?service=ghcr.io&scope=repository:${OWNER}/runpod-fast-boot-image:pull,push" | python3 -c "import json,sys; print(json.load(sys.stdin).get('token',''))")"
+            curl -sS -i -H "Authorization: Bearer ${TOK}" "https://ghcr.io/v2/${OWNER}/runpod-fast-boot-image/tags/list" | head -n 20 >&2
+            echo "=== Testing tiny seed push to distinguish 500MB private cap vs auth denial ===" >&2
+            SEED_DIR="$(mktemp -d)"
+            printf 'FROM scratch\nLABEL org.opencontainers.image.source="https://github.com/%s/runpod-fast-boot-image"\n' "${{ github.repository_owner }}" > "${SEED_DIR}/Dockerfile"
+            docker build -t "${{ steps.meta.outputs.image_repo }}:bootstrap-seed" "${SEED_DIR}"
+            docker push "${{ steps.meta.outputs.image_repo }}:bootstrap-seed" || true
+            rm -rf "${SEED_DIR}"
+            exit 1
+          fi
+          push_with_retry "${{ steps.meta.outputs.image_repo }}:${{ steps.meta.outputs.sha_tag }}"
+          push_with_retry "${{ steps.meta.outputs.image_repo }}:${{ steps.meta.outputs.cuda_tag }}"
 
       - name: Check anonymous GHCR manifest pullability
         if: steps.meta.outputs.should_push == 'true'

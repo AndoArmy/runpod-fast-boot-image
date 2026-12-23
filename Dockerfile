@@ -92,6 +92,10 @@ RUN SAM2_BUILD_CUDA=${SAM2_BUILD_CUDA} uv pip install --system --no-cache --no-b
         "matplotlib" \
         "encodec" \
         "huggingface_hub" \
+        "transformers>=4.56,<5" \
+        "torchdiffeq==0.2.4" \
+        "jaxtyping" \
+        "gateloop-transformer==0.2.5" \
     && uv pip install --system --no-cache --no-deps \
         "x-transformers==1.34.0" \
     && uv pip install --system --no-cache --no-deps \
@@ -149,7 +153,11 @@ for mod in (
     "sam2",
     "matplotlib",
     "encodec",
+    "transformers",
     "x_transformers",
+    "torchdiffeq",
+    "jaxtyping",
+    "gateloop_transformer",
     "vocos",
     "LavaSR",
 ):

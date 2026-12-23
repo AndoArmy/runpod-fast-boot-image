@@ -82,6 +82,8 @@ jobs:
           PRIMARY_TAG="${INPUT_TAG:-latest}"
           SHORT_SHA="$(git rev-parse --short=12 HEAD)"
           BUILT_UTC="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          CUDA_TAG="cu1281-torch280"
+          if [ "${PRIMARY_TAG}" != "latest" ]; then CUDA_TAG="cu1281-torch280-${PRIMARY_TAG}"; fi   # a test build never moves the live tags
           SHOULD_PUSH="true"
           if [ "${GITHUB_EVENT_NAME}" = "workflow_dispatch" ] && [ "${INPUT_PUSH}" = "false" ]; then
             SHOULD_PUSH="false"
@@ -91,7 +93,7 @@ jobs:
             echo "image_repo=${IMAGE_REPO}"
             echo "primary_tag=${PRIMARY_TAG}"
             echo "sha_tag=sha-${SHORT_SHA}"
-            echo "cuda_tag=cu1281-torch280"
+            echo "cuda_tag=${CUDA_TAG}"
             echo "short_sha=${SHORT_SHA}"
             echo "built_utc=${BUILT_UTC}"
             echo "should_push=${SHOULD_PUSH}"
